@@ -173,7 +173,7 @@ function NowStrip({ app, metrics }: { app: LoadState<InfraApp>; metrics: LoadSta
         <div className="flex min-w-0 flex-col gap-0.5 rounded-xl bg-[var(--infra-paper)] px-3.5 py-3" key={item.label}>
           <span className="truncate type-caption font-semibold text-[var(--infra-text-3)]">{item.label}</span>
           <span className="flex items-baseline gap-0.5 whitespace-nowrap tabular-nums">
-            <strong className="text-2xl leading-tight font-extrabold tracking-tight">{item.value}</strong>
+            <strong className="type-metric-compact font-extrabold tracking-tight">{item.value}</strong>
             {item.unit ? <span className="type-caption font-bold text-[var(--infra-text-2)]">{item.unit}</span> : null}
           </span>
           <span className="truncate type-micro tabular-nums text-[var(--infra-text-3)]">{item.sub || '\u00a0'}</span>
@@ -210,7 +210,7 @@ function TrendCard({ metrics, onRangeChange, range }: { metrics: LoadState<Infra
             return (
               <button aria-controls={`${tabsId}-panel`} aria-selected={selected} className={`flex flex-col items-start rounded-t-md border-b-2 px-3 pt-1.5 pb-1 ${selected ? 'border-[var(--infra-accent)]' : 'border-transparent hover:bg-[var(--infra-fill)]'}`} id={`${tabsId}-${item.id}`} key={item.id} onClick={() => setMetric(item.id)} role="tab" type="button">
                 <span className={`type-caption font-semibold ${selected ? '' : 'text-[var(--infra-text-3)]'}`}>{item.label}</span>
-                <span className={`text-[15px] font-extrabold tabular-nums ${selected ? '' : 'text-[var(--infra-text-2)]'}`}>{peak(item.id)}</span>
+                <span className={`type-body font-extrabold tabular-nums ${selected ? '' : 'text-[var(--infra-text-2)]'}`}>{peak(item.id)}</span>
               </button>
             )
           })}
@@ -223,7 +223,7 @@ function TrendCard({ metrics, onRangeChange, range }: { metrics: LoadState<Infra
             <div aria-hidden="true" className="absolute inset-0 bottom-[18px] left-[34px] flex flex-col justify-between">
               {ticks.map((tick) => (
                 <div className="relative h-0 border-t border-dashed border-[var(--infra-line-2)]" key={tick}>
-                  <span className="absolute -top-[7px] -left-[34px] w-7 text-right text-[10px] tabular-nums text-[var(--infra-text-3)]">{Math.round(tick)}%</span>
+                  <span className="absolute -top-[7px] -left-[34px] w-7 text-right type-micro type-graph-label tabular-nums text-[var(--infra-text-3)]">{Math.round(tick)}%</span>
                 </div>
               ))}
             </div>
@@ -231,7 +231,7 @@ function TrendCard({ metrics, onRangeChange, range }: { metrics: LoadState<Infra
               <polygon points={`${line} ${width},${height} 0,${height}`} style={{ fill: 'var(--infra-accent-soft)' }} />
               <polyline fill="none" points={line} strokeLinejoin="round" strokeWidth="2" style={{ stroke: 'var(--infra-accent)' }} vectorEffect="non-scaling-stroke" />
             </svg>
-            <div aria-hidden="true" className="absolute right-0 bottom-0 left-[34px] flex justify-between text-[10px] tabular-nums text-[var(--infra-text-3)]">
+            <div aria-hidden="true" className="absolute right-0 bottom-0 left-[34px] flex justify-between type-micro type-graph-label tabular-nums text-[var(--infra-text-3)]">
               {xLabels.map((label, index) => <span key={`${label}-${index}`}>{label}</span>)}
             </div>
           </>
@@ -274,7 +274,7 @@ function IssueBox({ issues, loading }: { issues: Issue[]; loading: boolean }) {
       <div className="flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-2 type-section-title font-bold" id="infra-issues-title">
           오류
-          <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-extrabold tabular-nums ${issues.length ? 'bg-[var(--infra-ink)] text-[var(--infra-paper)]' : 'bg-[var(--infra-line)] text-[var(--infra-text-3)]'}`}>{issues.length}</span>
+          <span className={`inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 type-micro font-extrabold tabular-nums ${issues.length ? 'bg-[var(--infra-ink)] text-[var(--infra-paper)]' : 'bg-[var(--infra-line)] text-[var(--infra-text-3)]'}`}>{issues.length}</span>
         </h2>
         <span className="type-micro text-[var(--infra-text-3)]">최근 24시간</span>
       </div>
@@ -413,7 +413,7 @@ function CostCard({ cost, xai, xaiUsage }: { cost: LoadState<InfraCost>; xai: Lo
               )
             })}
           </div>
-          <div aria-hidden="true" className="flex justify-between text-[10px] tabular-nums text-[var(--infra-text-3)]">
+          <div aria-hidden="true" className="flex justify-between type-micro type-graph-label tabular-nums text-[var(--infra-text-3)]">
             {[0, 7, 14, 21, DAYS - 1].map((index) => <span key={index}>{formatMonthDay(days[index].date)}</span>)}
           </div>
         </div>
@@ -422,7 +422,7 @@ function CostCard({ cost, xai, xaiUsage }: { cost: LoadState<InfraCost>; xai: Lo
       <div className="flex min-w-0 flex-[1_1_220px] flex-col gap-2 border-l border-[var(--infra-line)] pl-6">
         <div className="flex flex-col">
           <span className="type-caption font-semibold tabular-nums text-[var(--infra-text-3)]">{formatMonthDay(selected.date)}</span>
-          <strong className="text-[22px] font-extrabold tracking-tight tabular-nums">{selected.aws == null && selected.xai == null ? '-' : formatMoney((selected.aws ?? 0) + (selected.xai ?? 0), currency)}</strong>
+          <strong className="type-metric-compact font-extrabold tracking-tight tabular-nums">{selected.aws == null && selected.xai == null ? '-' : formatMoney((selected.aws ?? 0) + (selected.xai ?? 0), currency)}</strong>
           <span className="type-caption tabular-nums">AWS {selected.aws == null ? '-' : formatMoney(selected.aws, currency)} · xAI {selected.xai == null ? '-' : formatMoney(selected.xai, 'USD')}</span>
         </div>
         <div className="flex flex-col gap-1.5 border-t border-[var(--infra-line)] pt-2">
@@ -435,7 +435,7 @@ function CostCard({ cost, xai, xaiUsage }: { cost: LoadState<InfraCost>; xai: Lo
 
       <div className="flex min-w-0 flex-[1_1_200px] flex-col gap-1.5 border-l border-[var(--infra-line)] pl-6">
         <span className="type-caption font-semibold text-[var(--infra-text-3)]">{monthLabel}</span>
-        <strong className="text-[22px] font-extrabold tracking-tight tabular-nums">{monthTotal == null ? '-' : formatMoney(monthTotal, currency)}</strong>
+        <strong className="type-metric-compact font-extrabold tracking-tight tabular-nums">{monthTotal == null ? '-' : formatMoney(monthTotal, currency)}</strong>
         <div aria-hidden="true" className="flex h-1.5 overflow-hidden rounded-full bg-[var(--infra-line)]">
           <span className="block h-full bg-[var(--infra-ink)]" style={{ width: `${awsShare}%` }} />
           <span className="block h-full bg-[var(--infra-sub)]" style={{ width: `${monthTotal ? 100 - awsShare : 0}%` }} />
@@ -446,7 +446,7 @@ function CostCard({ cost, xai, xaiUsage }: { cost: LoadState<InfraCost>; xai: Lo
         </dl>
         <div className="mt-auto flex items-baseline justify-between border-t border-[var(--infra-line)] pt-2 type-caption tabular-nums">
           <span className="font-semibold text-[var(--infra-text-3)]">xAI 잔액</span>
-          <b className="text-[15px]">{balance == null ? '-' : formatMoney(balance, 'USD')}</b>
+          <b className="type-body">{balance == null ? '-' : formatMoney(balance, 'USD')}</b>
         </div>
       </div>
     </section>
