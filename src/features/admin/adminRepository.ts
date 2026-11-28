@@ -131,6 +131,41 @@ export interface AdminXaiStatus {
   recentErrorClassification: XaiManagementFailureType | null
 }
 
+export type XaiUsageGroupBy = 'MODEL' | 'FEATURE' | 'API_KEY'
+
+export interface XaiUsagePoint {
+  date: string
+  group: string
+  /** BigDecimal 문자열. 단가를 모르는 호출만 모인 칸은 null일 수 있다. */
+  costUsd: string | null
+  tokenCount: number | null
+  callCount: number | null
+}
+
+export interface XaiUsage {
+  from: string
+  to: string
+  groupBy: XaiUsageGroupBy
+  unknownCostCalls: number
+  items: XaiUsagePoint[]
+}
+
+export type MailDeliveryStatus = 'QUEUED' | 'SENT' | 'FAILED' | 'RATE_LIMITED'
+export type MailDeliveryType = 'PASSWORD_RESET' | 'EMAIL_VERIFY' | 'NOTIFICATION' | 'TEST' | 'GUARDIAN_TEAM_NOTICE'
+
+export interface MailDelivery {
+  id: number
+  recipient: string
+  type: MailDeliveryType | string
+  status: MailDeliveryStatus
+  subject: string | null
+  providerMessageId: string | null
+  errorSummary: string | null
+  attemptCount: number
+  createdAt: string
+  sentAt: string | null
+}
+
 export type InfraEnv = 'prod' | 'dev'
 export type InfraRange = '1h' | '6h' | '24h' | '7d'
 
@@ -227,6 +262,8 @@ export interface AdminRepository {
   getXaiCredits: (signal?: AbortSignal) => Promise<AdminXaiCredits>
   getXaiStatus: (signal?: AbortSignal) => Promise<AdminXaiStatus>
   syncXai: (signal?: AbortSignal) => Promise<AdminXaiOverview>
+  getXaiUsage: (params: { from: string; to: string; groupBy?: XaiUsageGroupBy }, signal?: AbortSignal) => Promise<XaiUsage>
+  listMailDeliveries: (filters: { from?: string; to?: string; status?: MailDeliveryStatus; page?: number; size?: number }, signal?: AbortSignal) => Promise<AdminPageResult<MailDelivery>>
 }
 
 export function createAdminRepository(request: AuthenticatedRequest): AdminRepository {
@@ -315,6 +352,20 @@ export function createAdminRepository(request: AuthenticatedRequest): AdminRepos
         method: 'POST',
         signal,
       })
+      return response.data
+    },
+    async getXaiUsage(params, signal) {
+      const response = await request<XaiUsage>(
+        `/api/admin/xai/usage?${toQuery({ from: params.from, to: params.to, granularity: 'DAY', metric: 'COST', groupBy: params.groupBy ?? 'FEATURE' })}`,
+        { cache: 'no-store', signal },
+      )
+      return response.data
+    },
+    async listMailDeliveries(filters, signal) {
+      const response = await request<AdminPageResult<MailDelivery>>(
+        `/api/admin/mail/deliveries?${toQuery({ from: filters.from, to: filters.to, status: filters.status, page: filters.page, size: filters.size })}`,
+        { cache: 'no-store', signal },
+      )
       return response.data
     },
   }

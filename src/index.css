@@ -885,3 +885,40 @@ a[aria-disabled="true"],
   font-size: 1.125rem;
   line-height: normal;
 }
+
+/*
+ * 관리자 인프라 화면 색 토큰.
+ * 라이트: 네이비 잉크 + 흰 카드 + 코발트 포인트 / 다크: 그라파이트 + 같은 코발트 포인트.
+ * 회색 단계는 모두 잉크의 투명도로 만들어 두 모드가 같은 규칙을 따른다.
+ * 포인트 색은 대비가 약해 작은 글자에는 쓰지 않는다(선·막대·점·밑줄 전용).
+ */
+.infra-theme {
+  --infra-ink-rgb: 15 27 45;
+  --infra-paper: #ffffff;
+  --infra-page: #edf0f5;
+  --infra-accent-rgb: 47 107 255;
+}
+
+html.dark .infra-theme {
+  --infra-ink-rgb: 228 230 234;
+  --infra-paper: #26292f;
+  --infra-page: #1c1e22;
+}
+
+.infra-theme {
+  --infra-ink: rgb(var(--infra-ink-rgb));
+  --infra-text-2: rgb(var(--infra-ink-rgb) / 0.78);
+  --infra-text-3: rgb(var(--infra-ink-rgb) / 0.66);
+  --infra-line: rgb(var(--infra-ink-rgb) / 0.08);
+  --infra-line-2: rgb(var(--infra-ink-rgb) / 0.12);
+  --infra-fill: rgb(var(--infra-ink-rgb) / 0.05);
+  --infra-sub: rgb(var(--infra-ink-rgb) / 0.28);
+  --infra-accent: rgb(var(--infra-accent-rgb));
+  --infra-accent-soft: rgb(var(--infra-accent-rgb) / 0.14);
+  color: var(--infra-ink);
+}
+
+.infra-theme :is(button, a):focus-visible {
+  outline: 2px solid var(--infra-accent);
+  outline-offset: 2px;
+}
