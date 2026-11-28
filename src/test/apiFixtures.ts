@@ -796,6 +796,35 @@ async function handleDevRoute(
     })
   }
 
+  if (method === 'GET' && pathname === '/api/admin/xai/usage') {
+    const from = url.searchParams.get('from') ?? '2026-08-03'
+    const to = url.searchParams.get('to') ?? '2026-09-01'
+    const groupBy = url.searchParams.get('groupBy') ?? 'FEATURE'
+    return apiSuccess({
+      from,
+      granularity: 'DAY',
+      groupBy,
+      items: [
+        { callCount: 41, costUsd: '1.84', date: '2026-08-30', group: 'TURN', tokenCount: 512000 },
+        { callCount: 12, costUsd: '0.62', date: '2026-08-30', group: 'DOC_CHAT', tokenCount: 168000 },
+        { callCount: 55, costUsd: '2.47', date: '2026-08-31', group: 'TURN', tokenCount: 690000 },
+        { callCount: 18, costUsd: '0.93', date: '2026-08-31', group: 'QUIZ_ASSESSMENT', tokenCount: 241000 },
+        { callCount: 9, costUsd: '0.41', date: '2026-08-31', group: 'REPORT', tokenCount: 102000 },
+      ],
+      metric: 'COST',
+      to,
+      unknownCostCalls: 0,
+    })
+  }
+
+  if (method === 'GET' && pathname === '/api/admin/mail/deliveries') {
+    const status = url.searchParams.get('status')
+    const items = status === 'FAILED'
+      ? [{ attemptCount: 3, createdAt: '2026-09-01T00:12:00Z', errorSummary: 'SES 응답 지연', id: 501, providerMessageId: null, recipient: 'learner@example.com', sentAt: null, status: 'FAILED', subject: '이메일 인증', type: 'EMAIL_VERIFY' }]
+      : []
+    return apiSuccess({ items, page: 0, size: Number(url.searchParams.get('size') ?? 20), totalElements: items.length, totalPages: items.length ? 1 : 0 })
+  }
+
   if (method === 'GET' && pathname === '/api/admin/infra/metrics') {
     const env = url.searchParams.get('env') ?? 'prod'
     const range = url.searchParams.get('range') ?? '24h'

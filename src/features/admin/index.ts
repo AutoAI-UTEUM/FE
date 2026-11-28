@@ -22,6 +22,11 @@ export type {
   InfraMetrics,
   InfraPoint,
   InfraRange,
+  MailDelivery,
+  MailDeliveryStatus,
+  XaiUsage,
+  XaiUsageGroupBy,
+  XaiUsagePoint,
   XaiManagementFailureType,
   XaiRiskLevel,
 } from './adminRepository'
