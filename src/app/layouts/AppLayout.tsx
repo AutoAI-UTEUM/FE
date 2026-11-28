@@ -567,11 +567,11 @@ export function AppLayout() {
           isTablet
             // 태블릿은 가로 스크롤 띠 대신 72px 세로 레일을 쓴다.
             ? cx(
-                'sticky top-0 z-40 flex h-dvh shrink-0 flex-col border-r border-[#E6EAF0] bg-white py-4 dark:bg-[#222327] mobile-safe-top',
+                'sticky top-0 z-40 flex h-dvh shrink-0 flex-col border-r border-[#E6EAF0] bg-white py-4 dark:border-transparent dark:bg-[#222327] mobile-safe-top',
                 isTabletRail ? 'w-[68px] px-2' : 'w-[232px] px-2.5',
                 tabletUsesRail && tabletMenuOpen && '!fixed inset-y-0 left-0 !z-50 ',
               )
-            : 'relative z-40 flex border-b border-[#E6EAF0] bg-white px-4 py-3 dark:bg-[#222327] lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:flex-none lg:flex-col lg:border-r lg:border-b-0 lg:py-4 mobile-phone:sticky mobile-phone:top-0 mobile-phone:!h-auto mobile-phone:!w-full mobile-phone:!flex-row mobile-phone:!border-r-0 mobile-phone:!border-b mobile-phone:!py-3 mobile-phone:mobile-safe-x mobile-phone:mobile-safe-top ',
+            : 'relative z-40 flex border-b border-[#E6EAF0] bg-white px-4 py-3 dark:border-transparent dark:bg-[#222327] lg:sticky lg:top-0 lg:h-screen lg:shrink-0 lg:flex-none lg:flex-col lg:border-r lg:border-b-0 lg:py-4 mobile-phone:sticky mobile-phone:top-0 mobile-phone:!h-auto mobile-phone:!w-full mobile-phone:!flex-row mobile-phone:!border-r-0 mobile-phone:!border-b mobile-phone:!py-3 mobile-phone:mobile-safe-x mobile-phone:mobile-safe-top ',
           isTabletPortrait && 'hidden',
           !isTablet && (isCollapsed ? 'lg:w-14 lg:px-2 mobile-phone:!px-4' : 'lg:w-[232px] lg:px-2.5 mobile-phone:!px-4'),
           isAdminFixedHeightWorkspace && 'shrink-0',
