@@ -1,11 +1,17 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import type { AdminRepository, AdminXaiOverview, InfraApp, InfraCost, InfraMetrics } from '../../../features/admin'
+import type { AdminPageResult, AdminRepository, AdminXaiOverview, AdminXaiStatus, InfraApp, InfraCost, InfraMetrics, MailDelivery, XaiUsage } from '../../../features/admin'
 import { ApiClientError } from '../../../shared/api'
 import { TestAuthProvider } from '../../../test/TestAuthProvider'
 import { InfraPanel } from './InfraPanel'
+
+beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  // KST 2026-09-01 12:00 — 픽스처의 8월 말 비용이 최근 30일 안에 들어온다.
+  vi.setSystemTime(new Date('2026-09-01T03:00:00Z'))
+})
 
 afterEach(() => {
   cleanup()
@@ -80,6 +86,27 @@ const xai: AdminXaiOverview = {
   totalAvailableUsd: null,
 }
 
+const xaiStatus: AdminXaiStatus = {
+  available: true,
+  lastFailureAt: null,
+  lastSuccessfulSyncAt: '2026-09-01T00:30:00Z',
+  recentErrorClassification: null,
+}
+
+const xaiUsage: XaiUsage = {
+  from: '2026-08-03',
+  groupBy: 'FEATURE',
+  items: [
+    { callCount: 10, costUsd: '3.00', date: '2026-08-31', group: 'TURN', tokenCount: 1000 },
+    { callCount: 4, costUsd: '1.50', date: '2026-08-31', group: 'DOC_CHAT', tokenCount: 400 },
+    { callCount: 2, costUsd: null, date: '2026-08-31', group: 'REPORT', tokenCount: 200 },
+  ],
+  to: '2026-09-01',
+  unknownCostCalls: 2,
+}
+
+const emptyMail: AdminPageResult<MailDelivery> = { items: [], page: 0, size: 5, totalElements: 0, totalPages: 0 }
+
 function points(first: number, second: number) {
   return [
     { t: '2026-09-01T00:00:00Z', v: first },
@@ -101,6 +128,10 @@ function createRepository(overrides: Partial<AdminRepository> = {}) {
     getXaiOverview: vi.fn().mockResolvedValue(xai),
     getAiUsageSummary: vi.fn().mockResolvedValue({ daily: [{ date: '2026-09-01', callCount: 5, successCount: 4, failCount: 1, inputTokens: 10, outputTokens: 20, reasoningTokens: 0 }], features: [{ feature: 'TURN', callCount: 5, inputTokens: 10, outputTokens: 20, reasoningTokens: 0 }] }),
     getAiUsageUsers: vi.fn().mockResolvedValue([{ userId: 1, name: '학습자', email: 'learner@example.com', status: 'ACTIVE', callCount: 5, inputTokens: 10, outputTokens: 20, reasoningTokens: 0 }]),
+    getXaiStatus: vi.fn().mockResolvedValue(xaiStatus),
+    getXaiUsage: vi.fn().mockResolvedValue(xaiUsage),
+    listMailDeliveries: vi.fn().mockResolvedValue(emptyMail),
+    syncXai: vi.fn().mockResolvedValue(xai),
     ...overrides,
   } as unknown as AdminRepository
 }
@@ -117,203 +148,105 @@ function renderPanel(repository = createRepository()) {
 }
 
 describe('InfraPanel', () => {
-  it('opens the reference-style AWS and xAI detail drawers without fabricating costs', async () => {
-    const { repository } = renderPanel()
-    await screen.findByTitle('42.75$')
-
-    fireEvent.click(screen.getByRole('button', { name: 'AWS 비용 상세 보기' }))
-    expect(screen.getByRole('dialog', { name: 'AWS 사용량 · 비용' })).toHaveTextContent('서비스별 비용')
-    expect(screen.getByRole('dialog')).toHaveTextContent('EC2')
-    fireEvent.click(screen.getByRole('button', { name: '상세 패널 닫기' }))
-
-    fireEvent.click(screen.getByRole('button', { name: 'xAI 상세 보기' }))
-    expect(await screen.findByText('학습자')).toBeInTheDocument()
-    expect(screen.getByRole('dialog', { name: 'xAI 사용량 · 호출' })).toHaveTextContent('기능별 호출')
-    expect(repository.getAiUsageSummary).toHaveBeenCalledTimes(2)
-  })
-
-  it('renders server thresholds, cost and the application overview without the detail box', async () => {
+  it('shows the current state strip from metrics and application data', async () => {
     renderPanel()
-
-    const serverSection = await screen.findByRole('region', { name: '서버 상태' })
-    expect(within(serverSection).getByText('82.4')).toHaveClass('text-rose-700')
-    expect(within(serverSection).getByText('90.1')).toHaveClass('text-rose-700')
-    expect(within(serverSection).getByText('41.3')).not.toHaveClass('text-rose-700')
-    expect(within(serverSection).getByText('CPU', { selector: 'p' }).parentElement?.querySelector('.type-metric-compact')).toHaveTextContent('%')
-    expect(screen.getAllByText('정상').length).toBeGreaterThan(0)
-    expect(await screen.findByTitle('42.75$')).toBeInTheDocument()
-    expect(screen.getAllByText('50.0%').length).toBeGreaterThan(0)
-    expect(screen.getByText(/가동 3일 4시간 12분/)).toBeInTheDocument()
-    expect(screen.getAllByText('100건').length).toBeGreaterThan(0)
-    expect(screen.getByRole('heading', { name: '애플리케이션' })).toBeInTheDocument()
-    for (const label of ['CPU 추이', '메모리 추이', '디스크 추이', '최근 7일 AI 호출 수 추이', 'AWS 비용 추이']) {
-      expect(await screen.findByRole('img', { name: new RegExp(label) })).toBeInTheDocument()
-    }
-    const cpuGraph = screen.getByRole('img', { name: 'CPU 추이' })
-    expect(cpuGraph).toHaveClass('w-[64px]')
-    expect(cpuGraph.querySelector('path[stroke]')).toHaveAttribute('stroke', 'var(--color-rose-700)')
-    expect(cpuGraph.parentElement).toHaveClass('items-end')
-    expect(screen.queryByText('상세 모니터링')).not.toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: '시스템' })).not.toBeInTheDocument()
+    const strip = await screen.findByRole('region', { name: '지금 상태' })
+    expect(await within(strip).findByText('82.4')).toBeInTheDocument()
+    expect(within(strip).getByText('90.1')).toBeInTheDocument()
+    expect(within(strip).getByText('41.3')).toBeInTheDocument()
+    expect(within(strip).getByText('정상')).toBeInTheDocument()
+    expect(within(strip).getByText('2.00% · 서버 시작 후')).toBeInTheDocument()
+    expect(screen.queryByLabelText('환경')).not.toBeInTheDocument()
   })
 
-  it('colors falling graphs blue and unchanged graphs black', async () => {
-    renderPanel(createRepository({
-      getInfraMetrics: vi.fn().mockResolvedValue({
-        ...metrics,
-        series: { ...metrics.series, cpu: points(80, 40), mem: points(50, 50) },
-      }),
-    }))
-    const cpuGraph = await screen.findByRole('img', { name: 'CPU 추이' })
-    const memoryGraph = screen.getByRole('img', { name: '메모리 추이' })
-    expect(cpuGraph.querySelector('path[stroke]')).toHaveAttribute('stroke', 'var(--color-accent-blue-600)')
-    expect(memoryGraph.querySelector('path[stroke]')).toHaveAttribute('stroke', '#1B2436')
+  it('requests production metrics and changes only the trend range', async () => {
+    const repository = createRepository()
+    renderPanel(repository)
+    await screen.findByText('82.4')
+    expect(repository.getInfraMetrics).toHaveBeenCalledWith({ env: 'prod', range: '24h' }, expect.any(AbortSignal))
+
+    fireEvent.click(screen.getByRole('radio', { name: '1주일' }))
+    await waitFor(() => expect(repository.getInfraMetrics).toHaveBeenLastCalledWith({ env: 'prod', range: '7d' }, expect.any(AbortSignal)))
+    expect(repository.getInfraCost).toHaveBeenCalledTimes(1)
+    expect(screen.getByRole('radio', { name: '1주일' })).toHaveAttribute('aria-checked', 'true')
   })
 
-  it('keeps seven dated chart slots and leaves missing days without bars', async () => {
-    const yesterday = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date(Date.now() - 24 * 60 * 60 * 1000))
-    renderPanel(createRepository({
-      getInfraCost: vi.fn().mockResolvedValue({ ...cost, daily: [{ date: yesterday, total: 2.5 }] }),
-      getAiUsageSummary: vi.fn().mockResolvedValue({
-        daily: [{ date: yesterday, callCount: 3, successCount: 3, failCount: 0, inputTokens: 10, outputTokens: 20, reasoningTokens: 0 }],
-        features: [],
-      }),
-    }))
-
-    const awsChart = await screen.findByRole('img', { name: 'AWS 주간 비용 그래프' })
-    const xaiChart = await screen.findByRole('img', { name: 'xAI 최근 7일 호출 그래프' })
-    for (const chart of [awsChart, xaiChart]) {
-      expect(chart.querySelectorAll('[data-chart-date]')).toHaveLength(7)
-      expect(chart.querySelectorAll('[title]')).toHaveLength(1)
-      expect(chart.querySelector('[data-chart-date]:last-child')).toHaveAttribute('data-chart-date', yesterday)
-    }
-    expect(screen.getByRole('region', { name: '주간 비용' })).toHaveTextContent('$2.50')
-    expect(within(awsChart).getByText('2.50$')).toBeInTheDocument()
-    expect(within(xaiChart).queryByText(/\$/)).not.toBeInTheDocument()
-    expect(screen.queryByText('이번 달 누적 비용 · 일별 비용 API는 아직 없습니다.')).not.toBeInTheDocument()
-    expect(screen.queryByText('최근 7일 호출 수')).not.toBeInTheDocument()
-  })
-
-  it('shows the actual daily AWS cost above the focused bar', async () => {
-    const yesterday = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date(Date.now() - 24 * 60 * 60 * 1000))
-    const dayBefore = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date(Date.now() - 48 * 60 * 60 * 1000))
-    renderPanel(createRepository({
-      getInfraCost: vi.fn().mockResolvedValue({ ...cost, daily: [{ date: dayBefore, total: 1.25 }, { date: yesterday, total: 2.5 }] }),
-    }))
-
-    const chart = await screen.findByRole('img', { name: 'AWS 주간 비용 그래프' })
-    expect(within(chart).getByText('1.25$')).toBeInTheDocument()
-    fireEvent.focus(chart.querySelector(`[data-chart-date="${yesterday}"]`)!)
-    expect(within(chart).getByText('2.50$')).toBeInTheDocument()
-    expect(within(chart).queryByText('1.25$')).not.toBeInTheDocument()
-  })
-
-  it('shows an xAI cost badge only when a daily cost is supplied', async () => {
-    const yesterday = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date(Date.now() - 24 * 60 * 60 * 1000))
-    renderPanel(createRepository({
-      getAiUsageSummary: vi.fn().mockResolvedValue({
-        daily: [{ date: yesterday, costUsd: '2.90', callCount: 3, successCount: 3, failCount: 0, inputTokens: 10, outputTokens: 20, reasoningTokens: 0 }],
-        features: [],
-      }),
-    }))
-
-    const chart = await screen.findByRole('img', { name: 'xAI 주간 비용 그래프' })
-    expect(within(chart).getByText('2.90$')).toBeInTheDocument()
-  })
-
-  it('shows seven dates but no bars when daily data is empty', async () => {
-    renderPanel(createRepository({
-      getInfraCost: vi.fn().mockResolvedValue({ ...cost, daily: [] }),
-      getAiUsageSummary: vi.fn().mockResolvedValue({ daily: [], features: [] }),
-    }))
-
-    const awsChart = await screen.findByRole('img', { name: 'AWS 주간 비용 그래프' })
-    const xaiChart = await screen.findByRole('img', { name: 'xAI 최근 7일 호출 그래프' })
-    for (const chart of [awsChart, xaiChart]) {
-      expect(chart.querySelectorAll('[data-chart-date]')).toHaveLength(7)
-      expect(chart.querySelectorAll('[title]')).toHaveLength(0)
-    }
-  })
-
-  it('treats disabled metrics as information while other sections still render', async () => {
-    renderPanel(createRepository({
-      getInfraMetrics: vi.fn().mockResolvedValue({ available: false, reason: 'DISABLED' }),
-    }))
-
-    expect(await screen.findByText('인프라 조회가 비활성화되어 있습니다.')).toBeInTheDocument()
-    expect(await screen.findByTitle('42.75$')).toBeInTheDocument()
-    expect(screen.getByText(/가동 3일 4시간 12분/)).toBeInTheDocument()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-  })
-
-  it('shows stale and null metric states without crashing', async () => {
-    renderPanel(createRepository({
-      getInfraMetrics: vi.fn().mockResolvedValue({
-        ...metrics,
-        latest: { ...metrics.latest, cpu: null },
-        stale: true,
-      }),
-    }))
-
-    expect(await screen.findByText('마지막 성공값 표시 중 (AWS 응답 실패)')).toBeInTheDocument()
-    const serverSection = screen.getByRole('region', { name: '서버 상태' })
-    expect(within(serverSection).getByText('CPU', { selector: 'p' }).parentElement).toHaveTextContent('CPU-24시간 평균')
-  })
-
-  it('compares infrastructure metrics with the 24-hour average using only reference copy', async () => {
+  it('switches the trend chart between CPU and memory', async () => {
     renderPanel()
-    const serverSection = await screen.findByRole('region', { name: '서버 상태' })
-    await within(serverSection).findByText('+21.2')
-    expect(within(serverSection).getAllByText('24시간 평균')).toHaveLength(3)
-    expect(within(serverSection).getAllByText('지난달 대비')).toHaveLength(2)
-    expect(within(serverSection).queryByText('이번 달 누적 비용 · 그래프는 호출 수')).not.toBeInTheDocument()
+    expect(await screen.findByRole('img', { name: 'CPU 추이 그래프' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: /메모리/ }))
+    expect(screen.getByRole('img', { name: '메모리 추이 그래프' })).toBeInTheDocument()
   })
 
-  it('shows a measured point when only one infrastructure sample is available', async () => {
-    renderPanel(createRepository({
-      getInfraMetrics: vi.fn().mockResolvedValue({
-        ...metrics,
-        series: { ...metrics.series!, cpu: [{ t: '2026-09-01T01:00:00Z', v: 82.4 }] },
-      }),
-    }))
+  it('shows an empty error box when nothing needs attention', async () => {
+    renderPanel()
+    expect(await screen.findByText('확인할 오류가 없습니다')).toBeInTheDocument()
+  })
 
-    expect(await screen.findByRole('img', { name: 'CPU 추이 · 측정값 1개' })).toBeInTheDocument()
+  it('lists an xAI sync failure and retries the sync from the error box', async () => {
+    const repository = createRepository({
+      getXaiStatus: vi.fn().mockResolvedValue({ ...xaiStatus, lastFailureAt: '2026-09-01T02:20:00Z', recentErrorClassification: 'TEMPORARY_FAILURE' }),
+    })
+    renderPanel(repository)
+    const box = await screen.findByRole('region', { name: /오류/ })
+    expect(await within(box).findByText('xAI 연동 실패')).toBeInTheDocument()
+    fireEvent.click(within(box).getByRole('button', { name: '다시 동기화' }))
+    await waitFor(() => expect(repository.syncXai).toHaveBeenCalledTimes(1))
+  })
+
+  it('counts failed and rate-limited mail from the last 24 hours', async () => {
+    const failed: AdminPageResult<MailDelivery> = {
+      items: [{ attemptCount: 3, createdAt: '2026-09-01T02:02:00Z', errorSummary: 'SES 오류', id: 1, providerMessageId: null, recipient: 'a@example.com', sentAt: null, status: 'FAILED', subject: '인증', type: 'EMAIL_VERIFY' }],
+      page: 0, size: 5, totalElements: 2, totalPages: 1,
+    }
+    const listMailDeliveries = vi.fn((filters: { status?: string }) => Promise.resolve(filters.status === 'FAILED' ? failed : emptyMail))
+    renderPanel(createRepository({ listMailDeliveries }))
+    expect(await screen.findByText('메일 발송 실패 2건')).toBeInTheDocument()
+    expect(screen.getByText('이메일 인증 · SES 오류')).toBeInTheDocument()
+    expect(screen.queryByText(/메일 발송 제한/)).not.toBeInTheDocument()
+    expect(listMailDeliveries).toHaveBeenCalledWith(expect.objectContaining({ from: expect.stringMatching(/^2026-08-31T03:00/), status: 'FAILED' }), expect.any(AbortSignal))
+  })
+
+  it('puts request failures in the error box', async () => {
+    renderPanel(createRepository({ getInfraCost: vi.fn().mockRejectedValue(new Error('Cost Explorer 오류')) }))
+    expect(await screen.findByText('AWS 비용 조회 실패')).toBeInTheDocument()
+    expect(screen.getByText('Cost Explorer 오류')).toBeInTheDocument()
   })
 
   it('uses the shared administrator re-login error for 403 responses', async () => {
     renderPanel(createRepository({
-      getInfraMetrics: vi.fn().mockRejectedValue(new ApiClientError({
-        code: 'FORBIDDEN',
-        message: '접근 권한이 없습니다.',
-        status: 403,
-      })),
+      getInfraMetrics: vi.fn().mockRejectedValue(new ApiClientError({ code: 'FORBIDDEN', message: '접근 권한이 없습니다.', status: 403 })),
     }))
-
     expect(await screen.findByText(/관리자 권한이 변경되었어요/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '다시 로그인' })).toBeInTheDocument()
-    expect(await screen.findByTitle('42.75$')).toBeInTheDocument()
   })
 
-  it('clears metrics from the previous selection while the next request is pending', async () => {
-    const nextMetrics = deferred<InfraMetrics>()
-    const getInfraMetrics = vi.fn()
-      .mockResolvedValueOnce(metrics)
-      .mockReturnValueOnce(nextMetrics.promise)
-    renderPanel(createRepository({ getInfraMetrics }))
+  it('draws 30 daily cost slots and shows the selected day breakdown', async () => {
+    const { container } = renderPanel()
+    await screen.findByText('82.4')
+    await waitFor(() => expect(container.querySelectorAll('[data-chart-date]')).toHaveLength(30))
+    // 기본 선택은 데이터가 있는 마지막 날(8/31): AWS 2.25 + xAI 4.50
+    expect(await screen.findByText('$6.75')).toBeInTheDocument()
+    expect(screen.getByText('수업 대화')).toBeInTheDocument()
+    expect(screen.getByText('자료 질문')).toBeInTheDocument()
 
-    expect(await screen.findByText('82.4')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('환경'), { target: { value: 'dev' } })
-    await waitFor(() => expect(getInfraMetrics).toHaveBeenCalledTimes(2))
+    fireEvent.click(container.querySelector('[data-chart-date="2026-08-24"]')!)
+    expect(screen.getByText('AWS $1.25 · xAI -')).toBeInTheDocument()
+  })
 
-    expect(screen.queryByText('82.4')).not.toBeInTheDocument()
+  it('sums the month cost from AWS month-to-date and xAI current month cost', async () => {
+    renderPanel()
+    expect(await screen.findByText('$55.25')).toBeInTheDocument()
+  })
 
-    nextMetrics.resolve({
-      ...metrics,
-      env: 'dev',
-      latest: { ...metrics.latest!, cpu: 21.2 },
-      series: { ...metrics.series!, cpu: points(18, 21.2) },
-    })
-    expect(await screen.findByText('21.2')).toBeInTheDocument()
+  it('keeps an unavailable AWS month-to-date cost unknown instead of showing zero', async () => {
+    renderPanel(createRepository({
+      getInfraCost: vi.fn().mockResolvedValue({ ...cost, available: false, reason: 'DISABLED' }),
+      getXaiOverview: vi.fn().mockResolvedValue({ ...xai, available: false }),
+    }))
+    await screen.findByText('82.4')
+    const month = (await screen.findByText('9월 비용')).parentElement!
+    expect(within(month).getAllByText('-').length).toBeGreaterThan(0)
   })
 
   it('ignores a late metrics response owned by an aborted selection', async () => {
@@ -325,112 +258,23 @@ describe('InfraPanel', () => {
     renderPanel(createRepository({ getInfraMetrics }))
 
     await waitFor(() => expect(getInfraMetrics).toHaveBeenCalledTimes(1))
-    fireEvent.change(screen.getByLabelText('조회 기간'), { target: { value: '6h' } })
+    fireEvent.click(screen.getByRole('radio', { name: '1시간' }))
     await waitFor(() => expect(getInfraMetrics).toHaveBeenCalledTimes(2))
 
     await act(async () => { firstMetrics.resolve(metrics) })
     expect(screen.queryByText('82.4')).not.toBeInTheDocument()
 
-    nextMetrics.resolve({
-      ...metrics,
-      range: '6h',
-      latest: { ...metrics.latest!, cpu: 31.6 },
-      series: { ...metrics.series!, cpu: points(28, 31.6) },
-    })
+    nextMetrics.resolve({ ...metrics, range: '1h', latest: { ...metrics.latest!, cpu: 31.6 }, series: { ...metrics.series!, cpu: points(28, 31.6) } })
     expect(await screen.findByText('31.6')).toBeInTheDocument()
   })
 
-  it('keeps an unavailable AWS month-to-date cost unknown instead of showing zero', async () => {
-    renderPanel(createRepository({
-      getInfraCost: vi.fn().mockResolvedValue({ ...cost, monthToDate: undefined }),
-    }))
-
-    const awsMetric = (await screen.findByText('AWS 비용', { selector: 'p' })).parentElement
-    expect(awsMetric).not.toBeNull()
-    expect(within(awsMetric!).getByTitle('-')).toBeInTheDocument()
-    expect(within(awsMetric!).queryByText('0.00')).not.toBeInTheDocument()
-  })
-
-  it('distinguishes known zero xAI daily cost from an unknown cost in a mixed response', async () => {
-    const yesterday = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date(Date.now() - 24 * 60 * 60 * 1000))
-    const dayBefore = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Seoul' }).format(new Date(Date.now() - 48 * 60 * 60 * 1000))
-    renderPanel(createRepository({
-      getAiUsageSummary: vi.fn().mockResolvedValue({
-        daily: [
-          { date: dayBefore, costUsd: '0', callCount: 2, successCount: 2, failCount: 0, inputTokens: 10, outputTokens: 20, reasoningTokens: 0 },
-          { date: yesterday, costUsd: null, callCount: 3, successCount: 3, failCount: 0, inputTokens: 10, outputTokens: 20, reasoningTokens: 0 },
-        ],
-        features: [],
-      }),
-    }))
-
-    const chart = await screen.findByRole('img', { name: 'xAI 주간 비용 그래프' })
-    const knownZero = chart.querySelector(`[data-chart-date="${dayBefore}"]`)
-    const unknown = chart.querySelector(`[data-chart-date="${yesterday}"]`)
-    expect(knownZero).toHaveAttribute('aria-label', `${dayBefore}: $0.00`)
-    expect(knownZero?.querySelector('.bg-violet-200')).toBeInTheDocument()
-    expect(unknown).toHaveAttribute('aria-label', `${yesterday}: 비용 미확인`)
-    expect(unknown?.querySelector('.border-dashed')).toBeInTheDocument()
-    expect(chart).toHaveAccessibleDescription(`${yesterday}: 비용 미확인`)
-  })
-
-  it('shows AWS cost and xAI usage failures in the panel header', async () => {
-    renderPanel(createRepository({
-      getInfraCost: vi.fn().mockRejectedValue(new Error('AWS 비용 조회 실패')),
-      getAiUsageSummary: vi.fn().mockRejectedValue(new Error('xAI 호출 조회 실패')),
-    }))
-
-    expect(await screen.findByText('AWS 비용 조회 실패')).toBeInTheDocument()
-    expect(await screen.findByText('xAI 호출 조회 실패')).toBeInTheDocument()
-  })
-
-  it('traps focus in the detail drawer and restores it to the opener', async () => {
-    renderPanel()
-    const opener = screen.getByRole('button', { name: 'AWS 비용 상세 보기' })
-    opener.focus()
-    fireEvent.click(opener)
-
-    const closeButton = screen.getByRole('button', { name: '상세 패널 닫기' })
-    expect(closeButton).toHaveFocus()
-    screen.getByLabelText('환경').focus()
-    fireEvent.keyDown(document, { key: 'Tab' })
-    expect(closeButton).toHaveFocus()
-
-    fireEvent.click(closeButton)
-    expect(opener).toHaveFocus()
-  })
-
-  it('reloads only metrics for filters without showing a manual refresh button', async () => {
+  it('reloads every source from the refresh button', async () => {
     const repository = createRepository()
     renderPanel(repository)
-    await screen.findByTitle('42.75$')
-
-    expect(screen.getByLabelText('환경').closest('[data-page-toolbar="filters"]')).toBeInTheDocument()
-    expect(screen.getByLabelText('조회 기간').closest('[data-page-toolbar="filters"]')).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('환경'), { target: { value: 'dev' } })
-    fireEvent.change(screen.getByLabelText('조회 기간'), { target: { value: '6h' } })
-    await waitFor(() => expect(vi.mocked(repository.getInfraMetrics).mock.calls.at(-1)?.[0]).toEqual({ env: 'dev', range: '6h' }))
-    expect(repository.getInfraCost).toHaveBeenCalledTimes(1)
-    expect(repository.getInfraApp).toHaveBeenCalledTimes(1)
-
-    expect(screen.queryByRole('button', { name: '인프라 새로고침' })).not.toBeInTheDocument()
-  })
-
-  it('does not poll when time passes', async () => {
-    const repository = createRepository()
-    renderPanel(repository)
-    await screen.findByTitle('42.75$')
-    const counts = [
-      vi.mocked(repository.getInfraMetrics).mock.calls.length,
-      vi.mocked(repository.getInfraCost).mock.calls.length,
-      vi.mocked(repository.getInfraApp).mock.calls.length,
-    ]
-
-    vi.useFakeTimers()
-    vi.advanceTimersByTime(24 * 60 * 60 * 1000)
-
-    expect(repository.getInfraMetrics).toHaveBeenCalledTimes(counts[0])
-    expect(repository.getInfraCost).toHaveBeenCalledTimes(counts[1])
-    expect(repository.getInfraApp).toHaveBeenCalledTimes(counts[2])
+    await screen.findByText('82.4')
+    fireEvent.click(screen.getByRole('button', { name: '새로고침' }))
+    await waitFor(() => expect(repository.getInfraCost).toHaveBeenCalledTimes(2))
+    expect(repository.getInfraMetrics).toHaveBeenCalledTimes(2)
+    expect(repository.getXaiUsage).toHaveBeenCalledTimes(2)
   })
 })
