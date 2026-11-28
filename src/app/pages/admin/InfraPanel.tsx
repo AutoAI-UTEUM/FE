@@ -401,19 +401,21 @@ function CostCard({ cost, xai, xaiUsage }: { cost: LoadState<InfraCost>; xai: Lo
     <section aria-labelledby="infra-cost-title" className="flex min-h-0 flex-1 flex-wrap gap-x-6 gap-y-3.5 rounded-2xl bg-[var(--infra-paper)] px-[18px] py-3.5">
       <div className="flex min-w-0 flex-[3_1_480px] flex-col gap-2">
         <h2 className="type-section-title font-bold" id="infra-cost-title">일별 비용 · 최근 30일</h2>
-        <div className="grid h-[120px] grid-cols-[repeat(30,minmax(0,1fr))] items-end gap-[3px] border-b border-[var(--infra-line-2)]">
-          {days.map((day) => {
-            const isSelected = day.date === selected.date
-            return (
-              <button aria-label={`${day.date} AWS ${day.aws == null ? '미확인' : formatMoney(day.aws, currency)}, xAI ${day.xai == null ? '미확인' : formatMoney(day.xai, 'USD')}`} aria-pressed={isSelected} className={`flex h-full min-w-0 flex-col justify-end rounded-t-[3px] ${isSelected ? 'bg-[var(--infra-accent-soft)]' : ''}`} data-chart-date={day.date} key={day.date} onClick={() => setSelectedDate(day.date)} type="button">
-                <span className="block rounded-t-[2px]" style={{ height: scale(day.xai), background: isSelected ? 'rgb(var(--infra-accent-rgb) / 0.45)' : 'var(--infra-sub)' }} />
-                <span className="block" style={{ height: scale(day.aws), background: isSelected ? 'var(--infra-accent)' : 'var(--infra-ink)' }} />
-              </button>
-            )
-          })}
-        </div>
-        <div aria-hidden="true" className="flex justify-between text-[10px] tabular-nums text-[var(--infra-text-3)]">
-          {[0, 7, 14, 21, DAYS - 1].map((index) => <span key={index}>{formatMonthDay(days[index].date)}</span>)}
+        <div className="mt-auto flex flex-col gap-2">
+          <div className="grid h-[120px] grid-cols-[repeat(30,minmax(0,1fr))] items-end gap-[3px] border-b border-[var(--infra-line-2)]">
+            {days.map((day) => {
+              const isSelected = day.date === selected.date
+              return (
+                <button aria-label={`${day.date} AWS ${day.aws == null ? '미확인' : formatMoney(day.aws, currency)}, xAI ${day.xai == null ? '미확인' : formatMoney(day.xai, 'USD')}`} aria-pressed={isSelected} className={`flex h-full min-w-0 flex-col justify-end rounded-t-[3px] ${isSelected ? 'bg-[var(--infra-accent-soft)]' : ''}`} data-chart-date={day.date} key={day.date} onClick={() => setSelectedDate(day.date)} type="button">
+                  <span className="block rounded-t-[2px]" style={{ height: scale(day.xai), background: isSelected ? 'rgb(var(--infra-accent-rgb) / 0.45)' : 'var(--infra-sub)' }} />
+                  <span className="block" style={{ height: scale(day.aws), background: isSelected ? 'var(--infra-accent)' : 'var(--infra-ink)' }} />
+                </button>
+              )
+            })}
+          </div>
+          <div aria-hidden="true" className="flex justify-between text-[10px] tabular-nums text-[var(--infra-text-3)]">
+            {[0, 7, 14, 21, DAYS - 1].map((index) => <span key={index}>{formatMonthDay(days[index].date)}</span>)}
+          </div>
         </div>
       </div>
 
